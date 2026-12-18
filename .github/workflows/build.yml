@@ -127,6 +127,7 @@ jobs:
         shell: bash
         env:
           SDK_NAME_VALUE: ${{ env.SDK_NAME }}
+          DOCKER_IMAGE_VALUE: ${{ steps.get-docker-image.outputs.image_name }}
         run: |
           set -euo pipefail
           echo "Running SDK Script"
@@ -136,7 +137,21 @@ jobs:
               exit 1
               ;;
           esac
-          echo "./install" | "./${SDK_NAME_VALUE}"
+          # The installer unpacks an xz payload of several hundred blocks.
+          # The xz on the runner host (5.2) decodes it on one thread, the xz
+          # in the build image (5.4 or newer) decodes the blocks in parallel
+          # when it is given --threads=0. The image is also what the Build
+          # step runs in, with the workspace mounted at the same path, so
+          # the paths the installer relocates the SDK to stay valid.
+          docker run \
+            --rm \
+            --user "$(id -u):$(id -g)" \
+            -v "$PWD/..:$PWD/.." \
+            -w "$PWD" \
+            -e SDK_NAME_VALUE \
+            -e XZ_DEFAULTS="--threads=0" \
+            "${DOCKER_IMAGE_VALUE}" \
+            bash -c 'set -euo pipefail; echo "./install" | "./${SDK_NAME_VALUE}"'
           echo "SDK Script ran successfully"
 
       - name: Build
