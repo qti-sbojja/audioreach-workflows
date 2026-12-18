@@ -93,6 +93,26 @@ jobs:
           tar -xvf "${WORKSPACE_DIR}/build_${IMAGE_NAME_LOCAL}.tar" -C "${WORKSPACE_DIR}/build"
           echo "Build artifact extracted successfully"
 
+      - name: Select gzip implementation
+        id: select_gzip
+        if: ${{ env.IMAGE_NAME != 'raspberrypi4' }}
+        shell: bash
+        run: |
+          set -eu
+          # The image is an 11 GiB rootfs, gzip on one thread takes minutes.
+          # pigz writes the same format on all cores, fall back to gzip when it
+          # cannot be installed.
+          if ! command -v pigz >/dev/null 2>&1; then
+            sudo env DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1 || true
+            sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends pigz >/dev/null 2>&1 || true
+          fi
+          if command -v pigz >/dev/null 2>&1; then
+            echo "GZIP_CMD=pigz -p $(nproc)" >> "$GITHUB_ENV"
+          else
+            echo "GZIP_CMD=gzip" >> "$GITHUB_ENV"
+          fi
+          echo "cores: $(nproc), gzip implementation: $(command -v pigz || command -v gzip)"
+
       - name: Pull meta-audioreach pre compiled image
         id: pull_meta_audioreach
         if: ${{ env.IMAGE_NAME != 'raspberrypi4' }}
@@ -120,8 +140,12 @@ jobs:
 
           IMAGE_ARCHIVE="qcom-multimedia-proprietary-image-${IMAGE_NAME_LOCAL}.rootfs.qcomflash.tar.gz"
           echo "Extracting the image"
-          tar -xvf "$IMAGE_ARCHIVE"
-          ROOTFS_IMG=$(tar -tf "$IMAGE_ARCHIVE" | grep 'rootfs.img$')
+          # One pass over the archive: the member names come from the
+          # extraction, listing the 11 GiB archive again costs as much again
+          EXTRACTED_LIST="${RUNNER_TEMP}/extracted_${IMAGE_NAME_LOCAL}.list"
+          tar -I "${GZIP_CMD}" -xvf "$IMAGE_ARCHIVE" > "$EXTRACTED_LIST"
+          ROOTFS_IMG=$(grep 'rootfs.img$' "$EXTRACTED_LIST")
+          rm -f "$EXTRACTED_LIST"
           ROOTFS_DIR=$(dirname "$ROOTFS_IMG")
           EXPECTED_ROOTFS_DIR="qcom-multimedia-proprietary-image-${IMAGE_NAME_LOCAL}"
           if [ "$ROOTFS_DIR" != "$EXPECTED_ROOTFS_DIR" ] && [ -d "$ROOTFS_DIR" ]; then
@@ -211,7 +235,7 @@ jobs:
           set -e
           echo $PWD
           echo "Creating tar image for qcomflash directory"
-          tar -czvf "qcom-multimedia-proprietary-image-${IMAGE_NAME_LOCAL}.rootfs.qcomflash.tar.gz" "${ROOTFS_DIR_LOCAL}/"
+          tar -I "${GZIP_CMD}" -cf "qcom-multimedia-proprietary-image-${IMAGE_NAME_LOCAL}.rootfs.qcomflash.tar.gz" "${ROOTFS_DIR_LOCAL}/"
 
       # ✅ Moving newly created tar files into presigned_urls path
       - name: Move tar to presigned_urls directory
