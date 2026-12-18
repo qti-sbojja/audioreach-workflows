@@ -62,10 +62,6 @@ jobs:
       IMAGE_NAME: ${{ matrix.build_matrix.image_name }}
 
     steps:
-      - name: Build docker Image
-        id: get-docker-image
-        uses: AudioReach/audioreach-workflows/.github/actions/build_docker_image@master
-
       - name: Sync Codebase
         id: sync
         uses: AudioReach/audioreach-workflows/.github/actions/sync@master
@@ -116,7 +112,8 @@ jobs:
         env:
           IMAGE_NAME_LOCAL: ${{ env.IMAGE_NAME }}
           FILES_TO_COPY: ${{ inputs.files_to_copy }}
-          DOCKER_IMAGE: ${{ steps.get-docker-image.outputs.image_name }}
+          # Only a shell and cp are needed to copy the build output
+          DOCKER_IMAGE: public.ecr.aws/lts/ubuntu:24.04
         run: |
           #!/bin/bash
           set -e
@@ -182,7 +179,7 @@ jobs:
             bash -c '
               set -xe
               set +e
-              copy_output="$(sudo bash -c "source /workspace/${FILES_TO_COPY}" 2>&1)"
+              copy_output="$(bash -c "source /workspace/${FILES_TO_COPY}" 2>&1)"
               copy_rc=$?
               set -e
               echo "$copy_output"
