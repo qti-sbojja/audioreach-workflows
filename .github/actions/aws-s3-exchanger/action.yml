@@ -65,7 +65,7 @@ runs:
           upload)
             echo "::group::$(printf '__________ %-100s' 'Process' | tr ' ' _)"
             echo "Uploading file to S3 bucket..."
-            aws s3 cp "${INPUT_LOCAL_FILE}" "s3://${INPUT_S3_BUCKET}/${location_prefix}${UPLOAD_LOCATION}${IMAGE_NAME}/"
+            aws s3 cp --no-progress "${INPUT_LOCAL_FILE}" "s3://${INPUT_S3_BUCKET}/${location_prefix}${UPLOAD_LOCATION}${IMAGE_NAME}/"
             echo "Uploaded ${INPUT_LOCAL_FILE} to s3://${INPUT_S3_BUCKET}/${location_prefix}${UPLOAD_LOCATION}${IMAGE_NAME}/"
             echo "::endgroup::"
             echo "Creating Pre-signed URL for ${INPUT_LOCAL_FILE}..."
@@ -122,7 +122,7 @@ runs:
 
             echo "::group::$(printf '__________ %-100s' 'Process' | tr ' ' _)"
             echo "Downloading s3://${INPUT_S3_BUCKET}/${download_key}"
-            aws s3 cp "s3://${INPUT_S3_BUCKET}/${download_key}" .
+            aws s3 cp --no-progress "s3://${INPUT_S3_BUCKET}/${download_key}" .
             echo "::endgroup::"
             chmod 0755 -- "${INPUT_DOWNLOAD_FILENAME}"
             echo "Downloaded ${INPUT_DOWNLOAD_FILENAME} from s3://${INPUT_S3_BUCKET}/${download_key}"
