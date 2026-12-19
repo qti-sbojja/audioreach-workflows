@@ -137,10 +137,14 @@ jobs:
               exit 1
               ;;
           esac
-          # The installer unpacks an xz payload of several hundred blocks.
-          # The xz on the runner host (5.2) decodes it on one thread, the xz
-          # in the build image (5.4 or newer) decodes the blocks in parallel
-          # when it is given --threads=0. The image is also what the Build
+          # The installer unpacks 38 GiB from an xz payload of several
+          # hundred blocks. The disk of the runner, not the CPU, is what
+          # limits that, and most of it is debug symbols, ptest programs,
+          # debug sources, kernel modules and camera binaries that no
+          # build here uses, so a tar placed first in PATH skips them.
+          # The xz of the runner host (5.2) decodes on one thread, the xz
+          # in the build image (5.4 or newer) decodes the blocks in
+          # parallel with --threads=0. The image is also what the Build
           # step runs in, with the workspace mounted at the same path, so
           # the paths the installer relocates the SDK to stay valid.
           docker run \
@@ -151,7 +155,18 @@ jobs:
             -e SDK_NAME_VALUE \
             -e XZ_DEFAULTS="--threads=0" \
             "${DOCKER_IMAGE_VALUE}" \
-            bash -c 'set -euo pipefail; echo "./install" | "./${SDK_NAME_VALUE}"'
+            bash -c '
+              set -euo pipefail
+              shim="$(mktemp -d)"
+              excludes="--exclude=.debug --exclude=ptest"
+              excludes="${excludes} --exclude=usr/src/debug"
+              excludes="${excludes} --exclude=usr/lib/camx"
+              excludes="${excludes} --exclude=usr/lib/modules"
+              printf "%s\n" "#!/bin/sh" \
+                "exec /usr/bin/tar \"\$@\" ${excludes}" > "${shim}/tar"
+              chmod +x "${shim}/tar"
+              echo "./install" | PATH="${shim}:${PATH}" "./${SDK_NAME_VALUE}"
+            '
           echo "SDK Script ran successfully"
 
       - name: Build
