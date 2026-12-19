@@ -25,6 +25,7 @@ runs:
         script: |
           const fs = require('fs');
           const path = require('path');
+          const crypto = require('crypto');
           const p = path.join(process.env.ACTION_PATH, process.env.TARGET_IMAGE_FILE);
 
           if (!fs.existsSync(p)) {
@@ -82,6 +83,20 @@ runs:
                   continue;
                 }
 
+                // Targets that agree on the SDK, the build script and its
+                // arguments run the same build on the same sources, so they
+                // can share one build under this key.
+                const buildKey = crypto
+                  .createHash('sha256')
+                  .update(JSON.stringify([
+                    cfg.SDK_name,
+                    cfg.Meta_audioreach_branch || '',
+                    cfg.Build_script,
+                    buildArgs
+                  ]))
+                  .digest('hex')
+                  .slice(0, 12);
+
                 include.push({
                   target,
                   target_name: target,
@@ -93,7 +108,8 @@ runs:
                   disabled_repos: cfg.Disabled_repos,
                   testing_enabled: cfg.Testing_enabled,
                   meta_audioreach_branch: cfg.Meta_audioreach_branch,
-                  build_args: buildArgs
+                  build_args: buildArgs,
+                  build_key: buildKey
                 });
               }
 
