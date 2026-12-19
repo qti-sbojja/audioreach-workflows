@@ -81,18 +81,46 @@ on:
 
 
 jobs:
+  # Installing the SDK and running the build is most of the cost of a target,
+  # and targets that agree on the SDK, the build script and the build
+  # arguments build the same output. Build it once per distinct key and
+  # let process_image of every target of the key use that output.
+  group_targets:
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      build_groups: ${{ steps.group.outputs.build_groups }}
+    steps:
+      - name: Group the targets that share a build
+        id: group
+        shell: bash
+        env:
+          BUILD_MATRIX: ${{ inputs.build_matrix }}
+        run: |
+          set -euo pipefail
+          # A matrix without keys builds every target on its own.
+          groups="$(jq -c '
+            map(. + {build_key: (.build_key // .image_name)})
+            | group_by(.build_key)
+            | map(.[0] + {targets: (map(.image_name) | join(", "))})
+          ' <<< "${BUILD_MATRIX}")"
+          jq . <<< "${groups}"
+          echo "build_groups=${groups}" >> "${GITHUB_OUTPUT}"
+
   build:
+    needs: group_targets
     runs-on:
       group: GHA-AudioReach-SelfHosted-RG
       labels: [ self-hosted, self-hosted, audior-prd-u2204-x64-large-od-ephem ]
     strategy:
       fail-fast: false
       matrix:
-        build_matrix: ${{ fromJSON(inputs.build_matrix) }}
+        build_matrix: ${{ fromJSON(needs.group_targets.outputs.build_groups) }}
 
     env:
       SDK_NAME: ${{ matrix.build_matrix.sdk_name }}
       IMAGE_NAME: ${{ matrix.build_matrix.image_name }}
+      BUILD_KEY: ${{ matrix.build_matrix.build_key }}
 
 
     steps:
@@ -120,7 +148,11 @@ jobs:
           location: ${{ inputs.sdk_s3_base_location }}/${{ matrix.build_matrix.meta_audioreach_branch || inputs.meta_audioreach_branch }}
 
       - name: Setup Directory Structure
-        run: mkdir -p install/tmp
+        env:
+          TARGETS: ${{ matrix.build_matrix.targets }}
+        run: |
+          echo "Build ${BUILD_KEY} is used by: ${TARGETS}"
+          mkdir -p install/tmp
 
       - name: Run SDK Script
         id: run_sdk
@@ -187,10 +219,10 @@ jobs:
         shell: bash
         env:
           SDK_NAME_VALUE: ${{ env.SDK_NAME }}
-          IMAGE_NAME_VALUE: ${{ env.IMAGE_NAME }}
+          BUILD_KEY_VALUE: ${{ env.BUILD_KEY }}
         run: |
           set -euo pipefail
           echo "Cleaning Up Workspace"
           rm -rf "install/" "${SDK_NAME_VALUE}"
-          rm -rf "build/" "${GITHUB_WORKSPACE}/build_${IMAGE_NAME_VALUE}.tar"
+          rm -rf "build/" "${GITHUB_WORKSPACE}/build_${BUILD_KEY_VALUE}.tar"
           echo "Workspace cleaned up successfully"

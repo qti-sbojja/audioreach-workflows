@@ -92,16 +92,16 @@ runs:
       id: create_build_tar
       shell: bash
       env:
-        IMAGE_NAME_VALUE: ${{ env.IMAGE_NAME }}
+        BUILD_KEY_VALUE: ${{ env.BUILD_KEY }}
       run: |
         # Create a tarball of the build directory
-        tar -czf "build_${IMAGE_NAME_VALUE}.tar" -C "${GITHUB_WORKSPACE}/build" .
-        echo "Build tar created at ${GITHUB_WORKSPACE}/build_${IMAGE_NAME_VALUE}.tar"
+        tar -czf "build_${BUILD_KEY_VALUE}.tar" -C "${GITHUB_WORKSPACE}/build" .
+        echo "Build tar created at ${GITHUB_WORKSPACE}/build_${BUILD_KEY_VALUE}.tar"
 
     - name: Upload build.tar
       id: upload_build_tar
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: build_${{ env.IMAGE_NAME }}.tar
-        path: ${{ github.workspace }}/build_${{ env.IMAGE_NAME }}.tar
+        name: build_${{ env.BUILD_KEY }}.tar
+        path: ${{ github.workspace }}/build_${{ env.BUILD_KEY }}.tar
         retention-days: 1

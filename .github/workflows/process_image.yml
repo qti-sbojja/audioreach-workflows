@@ -60,6 +60,8 @@ jobs:
 
     env:
       IMAGE_NAME: ${{ matrix.build_matrix.image_name }}
+      # The build is shared by the targets with the same key, see build.yml
+      BUILD_KEY: ${{ matrix.build_matrix.build_key || matrix.build_matrix.image_name }}
 
     steps:
       - name: Sync Codebase
@@ -75,7 +77,7 @@ jobs:
         id: download_build_artifact
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
-          name: build_${{ env.IMAGE_NAME }}.tar
+          name: build_${{ env.BUILD_KEY }}.tar
           path: ${{ github.workspace }}
 
       - name: Extract build artifact
@@ -83,14 +85,14 @@ jobs:
         shell: bash
         env:
           WORKSPACE_DIR: ${{ github.workspace }}
-          IMAGE_NAME_LOCAL: ${{ env.IMAGE_NAME }}
+          BUILD_KEY_LOCAL: ${{ env.BUILD_KEY }}
         run: |
           #!/bin/bash
           set -e
 
           mkdir -p "${WORKSPACE_DIR}/build"
           echo "Extracting the build artifact"
-          tar -xvf "${WORKSPACE_DIR}/build_${IMAGE_NAME_LOCAL}.tar" -C "${WORKSPACE_DIR}/build"
+          tar -xvf "${WORKSPACE_DIR}/build_${BUILD_KEY_LOCAL}.tar" -C "${WORKSPACE_DIR}/build"
           echo "Build artifact extracted successfully"
 
       - name: Select gzip implementation
